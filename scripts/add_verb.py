@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"
+# requires-python = ">=3.15"
 # ///
 """Add a verb to a word list, ensuring no duplicates across all files."""
 
 import argparse
 import fcntl
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,7 +21,7 @@ def get_valid_actions() -> list[str]:
 
 
 @contextmanager
-def verb_lock() -> Iterator[None]:
+def verb_lock() -> Generator[None]:
     """Acquire exclusive lock for verb file operations."""
     VERBS_DIR.mkdir(parents=True, exist_ok=True)
     with open(LOCK_FILE, "w") as f:

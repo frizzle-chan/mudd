@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/aqua-yaml.json
+# aqua - Declarative CLI Version Manager
+# https://aquaproj.github.io/
+checksum:
+  enabled: true
+  require_checksum: true
+  supported_envs:
+  - darwin/arm64
+  - linux/amd64
+  - linux/arm64
+registries:
+- type: standard
+  ref: v4.610.0 # renovate: depName=aquaproj/aqua-registry
+packages:
+- name: astral-sh/uv@0.14.0
+- name: casey/just@1.60.0
+- name: bazelbuild/bazelisk@v1.31.0 # `bazel` runs bazelisk, which reads .bazelversion
+  command_aliases:
+    - command: bazelisk
+      alias: bazel

@@ -30,6 +30,7 @@ CREATE INDEX idx_rooms_zone ON rooms(zone_id);
 ALTER TABLE users RENAME COLUMN current_location TO current_room;
 
 -- Update index name to match the new column name
+-- squawk-ignore renaming-object
 ALTER INDEX idx_users_current_location RENAME TO idx_users_current_room;
 
 -- Add FK from users.current_room to rooms.id

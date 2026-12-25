@@ -1,0 +1,10 @@
+.git
+.venv
+node_modules
+# The end-to-end tests are a uv project of their own (e2e/README.md).
+e2e
+# Git worktrees made by Claude Code live here.
+.claude/worktrees
+# Claude Code's own files (.devcontainer/devcontainer.json).
+.claude-user
+.tasks

@@ -1,0 +1,54 @@
+{
+  "checksums": [
+    {
+      "id": "github_release/github.com/astral-sh/uv/0.14.0/uv-aarch64-apple-darwin.tar.gz",
+      "checksum": "9F29A3F22AFF771CB5695EB5E3F77E359177E6D09EA0278B0AA3928EC6B63FB1",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/astral-sh/uv/0.14.0/uv-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "B2E6FD5C9810C7A510850C23D53B673C46C38CBDF88C20C20A4E2F2FCC6C699C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/astral-sh/uv/0.14.0/uv-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "FAEA6F7A44BE208B108A0356A889CAD02491E558920276C8622CF8C9D2CACA08",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/bazelbuild/bazelisk/v1.31.0/bazelisk-darwin-arm64",
+      "checksum": "C3E737C6728970D967A9B0A06D1314FE1B829224F13FFC2360B9B97DAE8DB0D8",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/bazelbuild/bazelisk/v1.31.0/bazelisk-linux-amd64",
+      "checksum": "37C6C243A5A0D2CB6A16A74012C108C47AE9EB5C0455251881E66E7F393A4CE1",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/bazelbuild/bazelisk/v1.31.0/bazelisk-linux-arm64",
+      "checksum": "202BD85DFD6B427187FFA0CF4892DBAE7796DDD37A66F69C75519260492C4AAF",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz",
+      "checksum": "E106705404A9D8A6309378437503BC32D5E81C60AFB194996EA8079F0936DEBD",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "0F87F3FAA0B6DE4316E75E599543D9011476299702015191AD085870466125CA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "C8F0C3C43A4AD4061857A491DCE23427F2828F24CFF2EBB6DD8D8024BA79A131",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.610.0/registry.yaml",
+      "checksum": "3BC9BF3A95178037F6DE3FC935A76184B68EF3CF96FB91F49F360F44B4E1E958",
+      "algorithm": "sha256"
+    }
+  ]
+}

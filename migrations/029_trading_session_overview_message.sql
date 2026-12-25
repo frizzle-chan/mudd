@@ -12,4 +12,5 @@ ALTER TABLE user_trading_sessions
     ADD COLUMN overview_message_id BIGINT NOT NULL DEFAULT 0;
 
 ALTER TABLE user_trading_sessions
+    -- squawk-ignore ban-drop-default
     ALTER COLUMN overview_message_id DROP DEFAULT;

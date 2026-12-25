@@ -7,13 +7,18 @@ and text rendering using UnifontEX bitmap font.
 from __future__ import annotations
 
 import functools
+import os
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageFont
 from PIL.Image import Resampling
 
-# Font path — UnifontEX monospace installed in the Docker image
-FONT_PATH = "/usr/share/fonts/truetype/unifontex/unifontex.ttf"
+# Font path — UnifontEX monospace installed in the container image. Tests (and
+# machines without it) say where it is.
+FONT_PATH = (
+    os.environ.get("UNIFONTEX_PATH")
+    or "/usr/share/fonts/truetype/unifontex/unifontex.ttf"
+)
 NATIVE_FONT_SIZE = 16
 
 

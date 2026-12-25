@@ -2,6 +2,9 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = ["pyyaml"]
+#
+# [tool.uv]
+# exclude-newer = "24 hours" # scripts ignore pyproject.toml's cooldown
 # ///
 """
 Quick validation script for skills - minimal version

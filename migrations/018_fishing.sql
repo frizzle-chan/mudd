@@ -12,6 +12,7 @@ ALTER TYPE verb_action ADD VALUE 'on_fish';
 ALTER TABLE entities ADD COLUMN on_fish TEXT;
 
 -- Update resolve_entity() to include on_fish in inheritance chain
+-- squawk-ignore ban-drop-function
 DROP FUNCTION IF EXISTS resolve_entity(TEXT);
 
 CREATE FUNCTION resolve_entity(target_id TEXT)

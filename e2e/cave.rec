@@ -1,0 +1,42 @@
+# A tiny world for test_world_file.py: quotes, commas, line breaks and letters
+# beyond ASCII, which must survive the trip through rec2csv.
+%rec: Zone
+%key: Id
+%mandatory: Id Name
+
+# The bot only finds a zone again if its Id is its lower-case Name.
+Id: höhle
+Name: Höhle
+
+%rec: Room
+%key: Id
+%type: Zone rec Zone
+%type: IsDefault bool
+%mandatory: Id Name Description Zone
+
+Id: cave-mouth
+Name: Cave Mouth
+Zone: höhle
+IsDefault: yes
+Description: It is »dry«, "warm", ¤ 5 — 洞窟.
++
++ a tunnel leads to the #cave-end
+
+Id: cave-end
+Name: Cave End
+Zone: höhle
+Description: Nothing here. Back to the #cave-mouth
+
+%rec: Entity
+%key: Id
+%mandatory: Id Name
+
+Id: object
+Name: object
+OnLook: {{ e.description_long }}
+
+Id: lantern
+Name: Lantern
+Prototype: object
+Room: cave-mouth
+DescriptionLong: It says: »Лампа«, 100 % brass.

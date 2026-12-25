@@ -29,6 +29,7 @@ ALTER TABLE shop_stock ADD CONSTRAINT shop_stock_entity_instance_unique UNIQUE (
 
 -- Relax entity_instances location constraint to allow a third state:
 -- room=NULL + owner_id=NULL for shop stock items (tracked via shop_stock table)
+-- squawk-ignore ban-drop-constraint
 ALTER TABLE entity_instances DROP CONSTRAINT chk_location_exclusive;
 
 ALTER TABLE entity_instances ADD CONSTRAINT chk_location_exclusive CHECK (

@@ -8,7 +8,8 @@
 #   - recutils      -> `just entities` / `just horses` run recfix
 #   - UnifontEX     -> mudd/rendering/chrome.py, image regression baselines
 #   - postgres      -> tests/conftest.py creates ephemeral databases
-#   - uv sync       -> pytest, ruff, ty, vulture, squawk
+#   - uv            -> pyproject.toml refuses versions below required-version
+#   - uv sync       -> pytest, ruff, ty, vulture, squawk (and Python 3.15)
 #
 # Safe to re-run: every step is a no-op once it has succeeded.
 set -euo pipefail
@@ -36,6 +37,7 @@ as_postgres() {
 
 FONT_DIR=/usr/share/fonts/truetype/unifontex
 FONT_URL=https://github.com/stgiga/UnifontEX/releases/download/15.1jan23morePona/UnifontExMono.ttf
+FONT_SHA256=22b0065da3c51dd7bfddb006bd2cd805d619954479f034a2df88ef7ce4898d4c
 
 # --- recutils ------------------------------------------------------------
 if ! command -v recfix >/dev/null 2>&1; then
@@ -55,6 +57,7 @@ if [ ! -s "$FONT_DIR/unifontex.ttf" ]; then
   # Download to a temp path and move into place, so an interrupted run cannot
   # leave a truncated font that later runs would accept as already installed.
   $SUDO curl -fsSL --retry 3 -o "$FONT_DIR/.unifontex.ttf.part" "$FONT_URL"
+  echo "$FONT_SHA256  $FONT_DIR/.unifontex.ttf.part" | sha256sum -c --quiet
   $SUDO mv -f "$FONT_DIR/.unifontex.ttf.part" "$FONT_DIR/unifontex.ttf"
   $SUDO fc-cache -f >/dev/null 2>&1 || true
 fi
@@ -94,6 +97,16 @@ if [ "$(psql_super "SELECT 1 FROM pg_database WHERE datname='mudd'")" != "1" ]; 
   psql_super "CREATE DATABASE mudd OWNER mudd" >/dev/null
 fi
 
+# --- uv ------------------------------------------------------------------
+UV_VERSION=0.14.0 # keep in sync with aqua.yaml
+export PATH="$HOME/.local/bin:$PATH"
+if [ "$(uv self version --short 2>/dev/null)" != "$UV_VERSION" ]; then
+  echo "==> Installing uv $UV_VERSION"
+  # From / because an older uv refuses to run inside this project.
+  (cd / && uv tool install --quiet --force "uv==$UV_VERSION")
+  hash -r
+fi
+
 # --- Python dependencies -------------------------------------------------
 echo "==> Syncing dependencies"
 uv sync --locked
@@ -106,6 +119,7 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
     touch "$CLAUDE_ENV_FILE"
     grep -qxF "$1" "$CLAUDE_ENV_FILE" || echo "$1" >> "$CLAUDE_ENV_FILE"
   }
+  export_once 'export PATH="$HOME/.local/bin:$PATH"'
   export_once 'export DB_HOST=localhost'
   export_once 'export DATABASE_URL=postgresql://mudd:mudd@localhost:5432/mudd'
 fi

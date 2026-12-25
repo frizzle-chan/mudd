@@ -1,0 +1,306 @@
+load("@aspect_rules_py//py:defs.bzl", "py_image_layer", "py_library")
+load("@aspect_rules_py//py/unstable:defs.bzl", "py_venv_binary", "py_venv_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//tools/bazel:image.bzl", "app_image", "file_layer")
+load("//tools/bazel:python_tool.bzl", "python_tool_test")
+
+exports_files([
+    "pyproject.toml",
+    "uv.lock",
+])
+
+FONT = "@unifontex//file"
+
+RUNTIME_DEPS = [
+    "@pypi//asyncpg",
+    "@pypi//discord_py",
+    "@pypi//jinja2",
+    "@pypi//pillow",
+    "@pypi//python_dotenv",
+    "@pypi//rapidfuzz",
+]
+
+py_library(
+    name = "mudd",
+    srcs = glob(
+        ["mudd/**/*.py"],
+        exclude = ["**/*_test.py"],
+    ),
+    data = [
+        ":horses",
+        ":map_layers",
+        ":migrations",
+        ":verbs",
+        ":worlds",
+    ],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = RUNTIME_DEPS,
+)
+
+filegroup(
+    name = "horses",
+    srcs = glob([
+        "data/horses/*.png",
+        "data/horses/*.rec",
+    ]),
+)
+
+filegroup(
+    name = "map_layers",
+    srcs = glob(["data/worlds/mansion_map/*.png"]),
+)
+
+filegroup(
+    name = "migrations",
+    srcs = glob(["migrations/*.sql"]),
+)
+
+filegroup(
+    name = "verbs",
+    srcs = glob(["data/verbs/*.txt"]),
+)
+
+filegroup(
+    name = "worlds",
+    srcs = glob(["data/worlds/*.rec"]),
+)
+
+py_venv_binary(
+    name = "bot",
+    srcs = ["main.py"],
+    main = "main.py",
+    venv = "runtime",
+    deps = [":mudd"],
+)
+
+# --- The image: ghcr.io/frizzle-chan/mudd ---
+
+py_image_layer(
+    name = "layers",
+    binary = ":bot",
+    root = "/app/",
+    tags = ["manual"],  # built for Linux through :image
+)
+
+file_layer(
+    name = "font_layer",
+    src = FONT,
+    path = "/usr/share/fonts/truetype/unifontex/unifontex.ttf",
+)
+
+app_image(
+    name = "image",
+    base = "//tools/images/python:base",
+    cmd = ["/app/bot"],
+    commit_files = [
+        "/app/.commit_sha",
+        # Where mudd/version.py looks.
+        "/app/bot.runfiles/_main/.commit_sha",
+    ],
+    env = {
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        # `python` is the app's own, with its packages.
+        "PATH": "/app/bot.runfiles/_main/.bot/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PYTHONFAULTHANDLER": "1",
+        "PYTHONHASHSEED": "random",
+        "PYTHONUNBUFFERED": "1",
+    },
+    exposed_ports = ["8080/tcp"],  # mudd/health.py
+    repository = "ghcr.io/frizzle-chan/mudd",
+    source = "https://github.com/frizzle-chan/mudd",
+    tars = [
+        "//third_party/recutils:layer",
+        ":font_layer",
+        ":layers",
+    ],
+    user = "1000:1000",
+    workdir = "/app",
+)
+
+# --- Tests: `bazel test //...` ---
+
+# The recutils built here, found by name as in the image.
+TEST_PATH = "third_party/recutils:/usr/bin:/bin"
+
+RECUTILS = [
+    "//third_party/recutils:rec2csv",
+    "//third_party/recutils:recfix",
+    "//third_party/recutils:recsel",
+]
+
+PYTEST_DEPS = [
+    ":mudd",
+    "@pypi//numpy",
+    "@pypi//pytest",
+    "@pypi//pytest_asyncio",
+    "@pypi//pytest_cov",
+    "@pypi//pytest_regressions",
+]
+
+# The tests beside the code.
+py_venv_test(
+    name = "unit_test",
+    size = "small",
+    srcs = ["//tools/bazel:run_pytest.py"] + glob(["mudd/**/*_test.py"]),
+    args = [
+        "--cov=mudd",
+        "mudd",
+    ],
+    data = [
+        "pyproject.toml",
+        FONT,
+    ] + RECUTILS + glob(["mudd/**/*_image_test/*.png"]),
+    env = {
+        "PATH": TEST_PATH,
+        "UNIFONTEX_PATH": "$(rootpath %s)" % FONT,
+    },
+    main = "//tools/bazel:run_pytest.py",
+    venv = "dev",
+    deps = PYTEST_DEPS,
+)
+
+# Needs a PostgreSQL server, so its result is never reused:
+#   tools/dev/with-postgres.sh bazel test //...
+# starts one. DB_HOST and DB_PORT point to another. Without one it fails.
+py_venv_test(
+    name = "integration_test",
+    size = "small",
+    srcs = ["//tools/bazel:run_pytest.py"] + glob(["tests/**/*.py"]),
+    args = [
+        "--cov=mudd",
+        "tests",
+    ],
+    data = ["pyproject.toml"] + RECUTILS,
+    env = {"PATH": TEST_PATH},
+    env_inherit = [
+        "DB_HOST",
+        "DB_PORT",
+    ],
+    main = "//tools/bazel:run_pytest.py",
+    tags = [
+        "external",
+        "requires-network",
+    ],
+    venv = "dev",
+    deps = PYTEST_DEPS,
+)
+
+filegroup(
+    name = "python_files",
+    srcs = glob([
+        "*.py",
+        "mudd/**/*.py",
+        "scripts/*.py",
+        "tests/**/*.py",
+    ]) + ["//tools:python_files"],
+)
+
+# Ruff formats the Python in these too.
+filegroup(
+    name = "markdown_files",
+    srcs = glob(
+        ["**/*.md"],
+        exclude = [
+            # As in .gitignore and pyproject.toml.
+            "**/*.local.md",
+            ".claude/skills/skill-creator/**",
+            "docs/superpowers/**",
+            "review.md",
+        ],
+    ),
+)
+
+python_tool_test(
+    name = "ruff_check_test",
+    srcs = [
+        "pyproject.toml",
+        ":python_files",
+    ],
+    args = [
+        "check",
+        "--no-cache",
+    ],
+    module = "ruff",
+    pass_srcs = True,
+    deps = ["@pypi//ruff"],
+)
+
+python_tool_test(
+    name = "ruff_format_test",
+    srcs = [
+        ":markdown_files",
+        ":python_files",
+    ],
+    args = [
+        "format",
+        "--check",
+        "--diff",
+        "--no-cache",
+    ],
+    config = ["pyproject.toml"],
+    module = "ruff",
+    pass_srcs = True,
+    deps = ["@pypi//ruff"],
+)
+
+python_tool_test(
+    name = "ty_test",
+    srcs = [":python_files"],
+    args = ["check"],
+    config = ["pyproject.toml"],
+    module = "ty",
+    pass_srcs = True,
+    deps = PYTEST_DEPS + ["@pypi//ty"],
+)
+
+python_tool_test(
+    name = "squawk_test",
+    srcs = [":migrations"],
+    config = [".squawk.toml"],
+    module = "squawk",
+    pass_srcs = True,
+    deps = ["@pypi//squawk_cli"],
+)
+
+python_tool_test(
+    name = "vulture_test",
+    srcs = [":python_files"],
+    config = ["pyproject.toml"],
+    module = "vulture",
+    deps = ["@pypi//vulture"],
+)
+
+# `recfix --check` on the worlds and horses, as in `just entities` and `just horses`.
+sh_test(
+    name = "recfix_test",
+    size = "small",
+    srcs = ["scripts/recfix_test.sh"],
+    data = [
+        ":horses",
+        ":worlds",
+        "//third_party/recutils:recfix",
+    ],
+    env = {"PATH": TEST_PATH},
+)
+
+[
+    py_venv_test(
+        name = "validate_%s_test" % name,
+        size = "small",
+        srcs = ["scripts/validate_%s.py" % script],
+        args = args,
+        data = data + RECUTILS,
+        env = {"PATH": TEST_PATH},
+        main = "scripts/validate_%s.py" % script,
+        venv = "dev",
+    )
+    for name, script, args, data in [
+        ("horses", "horses", [], [":horses"]),
+        ("verbs", "verbs", [], [":verbs"]),
+    ] + [
+        (world[len("data/worlds/"):-len(".rec")], "world", [world], [world])
+        for world in glob(["data/worlds/*.rec"])
+    ]
+]

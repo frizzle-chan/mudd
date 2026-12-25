@@ -1,7 +1,10 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"
-# dependencies = ["discord.py>=2.3.0", "python-dotenv>=1.0.0"]
+# requires-python = ">=3.15"
+# dependencies = ["discord.py>=2.7.1", "python-dotenv>=1.2.4"]
+#
+# [tool.uv]
+# exclude-newer = "24 hours" # scripts ignore pyproject.toml's cooldown
 # ///
 """Discord E2E CLI - REST API operations for testing and debugging.
 

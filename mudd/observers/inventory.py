@@ -37,6 +37,7 @@ from mudd.utils.discord import (
     fetch_forum,
     fetch_thread,
     is_older_than,
+    member_overwrites,
     normalize_channel_name,
 )
 from mudd.views import ViewEntity
@@ -420,7 +421,7 @@ class InventoryReconciler:
                 except discord.HTTPException as e:
                     logger.error(f"Failed to rename forum {forum.id}: {e}")
 
-            overwrites = forum.overwrites_for(member)
+            overwrites = member_overwrites(forum, member)
             if overwrites.create_public_threads is not False:
                 try:
                     await forum.set_permissions(

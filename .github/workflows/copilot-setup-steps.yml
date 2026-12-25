@@ -19,7 +19,7 @@ jobs:
       DB_HOST: localhost
     services:
       postgres:
-        image: docker.io/library/postgres:18.1
+        image: docker.io/library/postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
         env:
           POSTGRES_USER: mudd
           POSTGRES_PASSWORD: mudd
@@ -40,8 +40,10 @@ jobs:
       - name: Install UnifontEX
         uses: ./.github/actions/install-unifont
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: Install bazel and uv (aqua.yaml)
+        uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.7
 
       - name: Set up Python
         run: uv python install

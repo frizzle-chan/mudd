@@ -1,0 +1,22 @@
+# Target platforms for the container image. The glibc version decides which
+# manylinux wheels aspect_rules_py may pick: no newer than the one in
+# tools/images/python/apko.lock.json.
+package(default_visibility = ["//visibility:public"])
+
+[
+    platform(
+        name = "linux_" + arch,
+        constraint_values = [
+            "@platforms//os:linux",
+            "@platforms//cpu:" + cpu,
+        ],
+        flags = [
+            "--@aspect_rules_py//uv/private/constraints/platform:platform_libc=glibc",
+            "--@aspect_rules_py//uv/private/constraints/platform:platform_version=2.44",
+        ],
+    )
+    for arch, cpu in {
+        "amd64": "x86_64",
+        "arm64": "aarch64",
+    }.items()
+]

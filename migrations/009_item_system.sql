@@ -73,6 +73,7 @@ CREATE INDEX idx_entity_instances_container ON entity_instances(room, container_
 ALTER TABLE entities DROP COLUMN IF EXISTS container_id;
 
 -- Update resolve_entity() to include rarity and on_drop in inheritance chain
+-- squawk-ignore ban-drop-function
 DROP FUNCTION IF EXISTS resolve_entity(TEXT);
 
 CREATE FUNCTION resolve_entity(target_id TEXT)

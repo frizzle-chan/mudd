@@ -11,3 +11,4 @@ runs:
         sudo curl -sSL \
           -o /usr/share/fonts/truetype/unifontex/unifontex.ttf \
           https://github.com/stgiga/UnifontEX/releases/download/15.1jan23morePona/UnifontExMono.ttf
+        echo "22b0065da3c51dd7bfddb006bd2cd805d619954479f034a2df88ef7ce4898d4c  /usr/share/fonts/truetype/unifontex/unifontex.ttf" | sha256sum -c

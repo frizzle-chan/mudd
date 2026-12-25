@@ -1,0 +1,67 @@
+name: Refresh Wolfi locks
+
+# Dependabot can't update apko.lock.json, so this opens the pull request.
+# GitHub holds back CI on a pull request made with GITHUB_TOKEN until somebody
+# with write access presses "Approve workflows to run" on it.
+# Needs the repository setting Actions > General > "Allow GitHub Actions to
+# create and approve pull requests".
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: wolfi-locks
+
+defaults:
+  run:
+    shell: bash # with pipefail, unlike the default
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bazel (aqua.yaml)
+        uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.7
+
+      - name: Refresh the locks
+        run: tools/ci/refresh-wolfi-locks.sh | tee refresh.log
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ci/wolfi-locks
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          if git diff --quiet; then
+              echo "Nothing to update"
+              exit
+          fi
+          {
+              echo "Wolfi packages at least 24 hours old, from \`tools/ci/refresh-wolfi-locks.sh\`."
+              echo "Press **Approve workflows to run** below to start CI. No such button?"
+              echo "Close and reopen this pull request."
+              echo '```'
+              sed -n '/ are at least .* hours old$/,$p' refresh.log | tail -n +2
+              echo '```'
+          } > body.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "Refresh Wolfi package locks"
+          git push --force origin "$BRANCH"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+              gh pr edit "$BRANCH" --body-file body.md
+          else
+              gh pr create --base "$BASE" --head "$BRANCH" \
+                  --title "Refresh Wolfi package locks" --body-file body.md
+          fi

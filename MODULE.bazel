@@ -1,0 +1,109 @@
+"""mudd: the bot, its tests and its container image (see README.md)."""
+
+module(name = "mudd")
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "bazel_lib", version = "3.9.0")
+bazel_dep(name = "rules_cc", version = "0.2.31")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "tar.bzl", version = "0.10.10")
+bazel_dep(name = "rules_oci", version = "2.3.5")
+bazel_dep(name = "rules_apko", version = "1.5.63")
+bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
+bazel_dep(name = "aspect_rules_py", version = "1.13.0")
+single_version_override(
+    module_name = "aspect_rules_py",
+    patch_strip = 1,
+    # Python 3.15 prints a line at every start without it. Fixed in rules_py 2.0.
+    patches = ["//tools/bazel/patches:rules_py_uv_project_import.patch"],
+)
+
+# --- Python: hermetic interpreters (python-build-standalone) and the uv.lock hub ---
+interpreters = use_extension("@aspect_rules_py//py/unstable:extension.bzl", "python_interpreters")
+
+# The release that has CPython 3.15.3 (keep the minor version in step with
+# .python-version). rules_py's own default is an older release.
+interpreters.configure(releases = ["20261215"])
+interpreters.toolchain(
+    is_default = True,
+    python_version = "3.15",
+)
+use_repo(interpreters, "python_interpreters")
+
+register_toolchains(
+    # Images get the stripped builds (the default ones carry debug symbols);
+    # registered first, so they win for Linux targets.
+    "@python_interpreters//:python_3_15_aarch64_unknown_linux_gnu_install_only_stripped",
+    "@python_interpreters//:python_3_15_x86_64_unknown_linux_gnu_install_only_stripped",
+    "@python_interpreters//:all",
+)
+
+uv = use_extension("@aspect_rules_py//uv/unstable:extension.bzl", "uv")
+uv.declare_hub(hub_name = "pypi")
+uv.project(
+    # Every locked package ships wheels for darwin/arm64 and linux arm64/amd64,
+    # so nothing is built from an sdist and no build tools need locking.
+    default_build_dependencies = [],
+    hub_name = "pypi",
+    lock = "//:uv.lock",
+    pyproject = "//:pyproject.toml",
+)
+use_repo(uv, "pypi")
+
+# The project itself is first-party code, not a wheel.
+uv.override_package(
+    name = "mudd",
+    lock = "//:uv.lock",
+    target = "//:mudd",
+)
+
+# --- C: GNU recutils, which the bot runs to read data/**/*.rec ---
+# Anything for Linux is compiled with Zig's clang, from any machine, against
+# glibc 2.28 or later. For macOS it is the machine's own compiler (Xcode's).
+zig = use_extension("@hermetic_cc_toolchain//toolchain:ext.bzl", "toolchains")
+use_repo(zig, "zig_sdk")
+
+register_toolchains(
+    "@zig_sdk//toolchain:linux_amd64_gnu.2.28",
+    "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
+)
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# Not packaged by Wolfi. The same release as Debian's, which has no patches.
+http_archive(
+    name = "recutils",
+    build_file = "//third_party/recutils:recutils.BUILD.bazel",
+    files = {
+        "config.h": "//third_party/recutils:config.h",
+        "lib/malloc/dynarray-skeleton.gl.h": "//third_party/recutils:malloc/dynarray-skeleton.gl.h",
+        "lib/malloc/dynarray.gl.h": "//third_party/recutils:malloc/dynarray.gl.h",
+    },
+    sha256 = "6301592b0020c14b456757ef5d434d49f6027b8e5f3a499d13362f205c486e0e",
+    strip_prefix = "recutils-1.9",
+    urls = [
+        "https://ftp.gnu.org/gnu/recutils/recutils-1.9.tar.gz",
+        "https://deb.debian.org/debian/pool/main/r/recutils/recutils_1.9.orig.tar.gz",
+    ],
+)
+
+# --- Container image (tools/bazel/image.bzl) ---
+# The base is built by apko from Chainguard's Wolfi packages, pinned in
+# apko.lock.json; tools/ci/refresh-wolfi-locks.sh updates it.
+apk = use_extension("@rules_apko//apko:extensions.bzl", "apko")
+apk.translate_lock(
+    name = "python_base",
+    lock = "//tools/images/python:apko.lock.json",
+)
+use_repo(apk, "python_base")
+
+# --- Files the app needs ---
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_file(
+    name = "unifontex",
+    downloaded_file_path = "unifontex.ttf",
+    sha256 = "22b0065da3c51dd7bfddb006bd2cd805d619954479f034a2df88ef7ce4898d4c",
+    url = "https://github.com/stgiga/UnifontEX/releases/download/15.1jan23morePona/UnifontExMono.ttf",
+)

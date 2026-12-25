@@ -10,7 +10,7 @@ import logging
 from collections.abc import Iterable
 
 import asyncpg
-import discord
+from discord import Client
 
 from mudd.events.observer import Observer
 from mudd.events.types import GameEvent
@@ -38,7 +38,7 @@ def build_observers(
     user_id: int,
     room_id: str,
     *,
-    bot: discord.Client | None = None,
+    bot: Client | None = None,
     guild_id: int | None = None,
     room_cache: RoomChannelCache | None = None,
 ) -> list[Observer]:

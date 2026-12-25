@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"
+# requires-python = ">=3.15"
 # ///
 """Generate Mermaid diagram of dependency injection relationships in mudd/.
 
@@ -106,7 +106,7 @@ def parse_file(path: Path, root: Path) -> FileInfo:
     try:
         source = path.read_text()
         tree = ast.parse(source)
-    except (SyntaxError, UnicodeDecodeError):
+    except SyntaxError, UnicodeDecodeError:
         return info
 
     # Collect imports for name resolution

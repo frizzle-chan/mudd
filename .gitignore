@@ -203,5 +203,11 @@ mudd.log
 
 *.local.png
 
+# Bazel flags for this machine
+user.bazelrc
+
+# How e2e/verify-live reaches the cluster
+*.local.env
+
 # Superpowers working docs (specs, plans) - local only
 docs/superpowers/

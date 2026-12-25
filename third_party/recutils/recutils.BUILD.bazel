@@ -1,0 +1,125 @@
+# GNU recutils from its release tarball (MODULE.bazel), without ./configure:
+# config.h says what that would have found.
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+COPTS = [
+    "-O2",
+    "-std=gnu11",
+    "-w",
+    # A missing declaration or a wrong guess in config.h is an error, not a crash later.
+    "-Werror=implicit-function-declaration",
+    "-Werror=incompatible-pointer-types",
+    "-Werror=int-conversion",
+]
+
+# The part of Gnulib (lib/) that the tools need.
+GNULIB = [
+    "acl-errno-valid",
+    "acl-internal",
+    "base64",
+    "basename-lgpl",
+    "c-ctype",
+    "c-strcasecmp",
+    "close-stream",
+    "closeout",
+    "copy-file",
+    "crc",
+    "dirname-lgpl",
+    "exitfail",
+    "fd-hook",
+    "fpending",
+    "full-write",
+    "get-permissions",
+    "getpass",
+    "getprogname",
+    "gettime",
+    "gl_array_list",
+    "gl_list",
+    "hash",
+    "ialloc",
+    "localcharset",
+    "nstrftime",
+    "parse-datetime",
+    "progname",
+    "qcopy-acl",
+    "quotearg",
+    "read-file",
+    "readline",
+    "safe-read",
+    "safe-write",
+    "set-permissions",
+    "stat-time",
+    "tempname",
+    "time_rz",
+    "timespec",
+    "tmpdir",
+    "utimens",
+    "xalloc-die",
+    "xmalloc",
+    "xsize",
+]
+
+# What glibc has and macOS lacks.
+GNULIB_MACOS = [
+    "copy-file-range",
+    "error",
+    "euidaccess",
+    "explicit_bzero",
+    "getrandom",
+    "group-member",
+    "malloc/dynarray_at_failure",
+    "malloc/dynarray_emplace_enlarge",
+    "malloc/dynarray_finalize",
+    "malloc/dynarray_resize",
+    "malloc/dynarray_resize_clear",
+    "random_r",
+    "reallocarray",
+    "regex",
+    "secure_getenv",
+]
+
+cc_library(
+    name = "recutils",
+    srcs = ["lib/%s.c" % f for f in GNULIB] + select({
+        "@platforms//os:macos": ["lib/%s.c" % f for f in GNULIB_MACOS],
+        "//conditions:default": [],
+    }) + glob(
+        ["src/*.c"],
+        exclude = ["src/rec-crypt.c"],  # rec-crypt-dummy.c instead
+    ) + [
+        "libcsv/libcsv.c",
+        "utils/recutl.c",
+    ],
+    hdrs = ["config.h"] + glob(
+        [
+            "lib/**/*.h",
+            "libcsv/*.h",
+            "src/*.h",
+            "utils/*.h",
+        ],
+        exclude = ["**/*.in.h"],
+    ),
+    copts = COPTS,
+    includes = [
+        ".",
+        "lib",
+        "libcsv",
+        "src",
+        "utils",
+    ],
+    # Included by other .c files.
+    textual_hdrs = ["src/config.h.in"] + glob([
+        "lib/*.c",
+        "lib/malloc/*.c",
+    ]),
+)
+
+# The tools' main files: //third_party/recutils builds them.
+exports_files(glob(["utils/*.c"]))
+
+filegroup(
+    name = "testsuite",
+    srcs = glob(["torture/utils/*.sh"]),
+)

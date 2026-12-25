@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -19,6 +18,7 @@ from mudd.loaders.zone_loader import (
     load_zones_from_rec,
 )
 from mudd.models import Room, Zone
+from tests.database import dsn
 
 WORLD_FILE = Path("data/worlds/test_world.rec")
 
@@ -26,8 +26,7 @@ WORLD_FILE = Path("data/worlds/test_world.rec")
 @pytest.fixture(scope="session")
 async def test_db():
     """Create ephemeral test database, run migrations, load test world."""
-    db_host = os.environ.get("DB_HOST", "db")
-    admin_dsn = f"postgresql://mudd:mudd@{db_host}:5432/mudd"
+    admin_dsn = dsn()
     db_name = f"mudd_test_{uuid4().hex[:8]}"
 
     # Create ephemeral database
@@ -36,8 +35,7 @@ async def test_db():
     await admin_conn.close()
 
     # Create pool pointing to ephemeral DB
-    test_dsn = f"postgresql://mudd:mudd@{db_host}:5432/{db_name}"
-    pool = await asyncpg.create_pool(test_dsn, min_size=2, max_size=5)
+    pool = await asyncpg.create_pool(dsn(db_name), min_size=2, max_size=5)
 
     # Run migrations
     await run_migrations(pool)

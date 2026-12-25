@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Test a mudd image end to end, as a black box, without touching Discord.
+#
+#   e2e/run IMAGE [--baseline IMAGE] [--expect-commit SHA] [pytest arguments]
+#
+#   e2e/run ghcr.io/frizzle-chan/mudd:master
+#   e2e/run mudd:dev --expect-commit "$(git rev-parse HEAD)"
+#   e2e/run mudd:dev -k race
+#
+# Needs uv, openssl and docker or podman; no secrets. See e2e/README.md.
+set -euo pipefail
+
+# Pinned here rather than in the Python files, where tools/ci/check-cooldown.py
+# doesn't look. PostgreSQL's is the one in .github/workflows/ci.yaml.
+export E2E_POSTGRES_IMAGE="${E2E_POSTGRES_IMAGE:-docker.io/library/postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f}"
+# Relays between the containers and the fake Discord; see container.py.
+export E2E_GATE_IMAGE="${E2E_GATE_IMAGE:-docker.io/library/python:3.15-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b}"
+
+usage() {
+  sed -n '2,/^set/{/^set/!s/^# \{0,1\}//p;}' "$0" >&2
+  exit 2
+}
+
+[[ $# -ge 1 && "$1" != -* ]] || usage
+export E2E_IMAGE="$1"
+shift
+pytest_args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --baseline) export E2E_BASELINE_IMAGE="${2:?--baseline needs an image}"; shift 2 ;;
+    --expect-commit) export E2E_EXPECT_COMMIT="${2:?--expect-commit needs a SHA}"; shift 2 ;;
+    *) pytest_args+=("$1"); shift ;;
+  esac
+done
+
+cd "$(dirname "$0")"
+exec uv run --locked pytest ${pytest_args[@]+"${pytest_args[@]}"}

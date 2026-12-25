@@ -33,6 +33,7 @@ CREATE INDEX idx_user_focus_updated ON user_focus(updated_at);
 
 -- Update resolve_entity() to include new fields in inheritance chain
 -- Drop and recreate to update return signature
+-- squawk-ignore ban-drop-function
 DROP FUNCTION IF EXISTS resolve_entity(TEXT);
 
 CREATE FUNCTION resolve_entity(target_id TEXT)

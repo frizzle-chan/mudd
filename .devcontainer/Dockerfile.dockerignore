@@ -1,0 +1,6 @@
+*
+
+!.devcontainer/apko.lock.json
+!.python-version
+!aqua-checksums.json
+!aqua.yaml

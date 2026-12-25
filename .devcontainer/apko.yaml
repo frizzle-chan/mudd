@@ -1,0 +1,37 @@
+# The devcontainer's packages (Wolfi). Not an image of its own: the Dockerfile
+# installs the versions in apko.lock.json, which tools/ci/refresh-wolfi-locks.sh
+# keeps at least 24 hours old, like the production image's.
+contents:
+  keyring:
+    - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+  repositories:
+    - https://packages.wolfi.dev/os
+  packages:
+    - bash
+    - ca-certificates-bundle
+    - curl
+    - gcc # Bazel compiles a tool or two
+    - gh
+    - git
+    - glibc-dev
+    - glibc-locale-en
+    - jq
+    - less
+    - libjpeg-turbo-dev # jpegoptim
+    - libstdc++
+    - make
+    - openssh-client
+    - pngquant
+    - posix-libc-utils
+    - postgresql-18-client
+    - procps
+    - ripgrep
+    - tmux
+    - tzdata
+    - vim
+    - zlib
+    - zsh
+
+archs:
+  - arm64
+  - amd64

@@ -30,7 +30,11 @@ from mudd.utils.categories import (
     create_with_overflow,
     matching_categories,
 )
-from mudd.utils.discord import is_older_than, normalize_channel_name
+from mudd.utils.discord import (
+    is_older_than,
+    member_overwrites,
+    normalize_channel_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +233,7 @@ class SkillsReconciler:
                             e,
                         )
 
-                overwrites = channel.overwrites_for(member)
+                overwrites = member_overwrites(channel, member)
                 if overwrites.create_public_threads is not False:
                     await channel.set_permissions(
                         member,

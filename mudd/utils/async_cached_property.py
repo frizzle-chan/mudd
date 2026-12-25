@@ -38,14 +38,14 @@ class async_cached_property[T]:
         self._name = name
 
     @overload
-    def __get__(self, instance: None, owner: type) -> "async_cached_property[T]": ...
+    def __get__(self, instance: None, owner: type) -> async_cached_property[T]: ...
 
     @overload
     def __get__(self, instance: object, owner: type) -> Coroutine[Any, Any, T]: ...
 
     def __get__(
         self, instance: object | None, owner: type
-    ) -> "async_cached_property[T] | Coroutine[Any, Any, T]":
+    ) -> async_cached_property[T] | Coroutine[Any, Any, T]:
         if instance is None:
             return self
         return self._get_value(instance)

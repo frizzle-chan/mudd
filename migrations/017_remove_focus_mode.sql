@@ -10,6 +10,7 @@ SET statement_timeout = '5s';
 ALTER TABLE entities DROP COLUMN IF EXISTS focus_mode;
 
 -- Update resolve_entity() to remove focus_mode from return type
+-- squawk-ignore ban-drop-function
 DROP FUNCTION IF EXISTS resolve_entity(TEXT);
 
 CREATE FUNCTION resolve_entity(target_id TEXT)
@@ -94,4 +95,5 @@ SELECT
 $$ LANGUAGE sql STABLE;
 
 -- Drop the focus_mode enum type (must be after dropping column)
+-- squawk-ignore ban-drop-type
 DROP TYPE IF EXISTS focus_mode;

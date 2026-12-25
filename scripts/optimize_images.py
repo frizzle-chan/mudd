@@ -1,7 +1,10 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"
-# dependencies = ["pillow>=10.0.0"]
+# requires-python = ">=3.15"
+# dependencies = ["pillow>=13.0.0"]
+#
+# [tool.uv]
+# exclude-newer = "24 hours" # scripts ignore pyproject.toml's cooldown
 # ///
 """Optimize images from img-src/ to img-dist/.
 
@@ -52,7 +55,8 @@ def check_dependencies() -> bool:
     if missing:
         print(f"Error: Missing required tools: {', '.join(missing)}", file=sys.stderr)
         print(
-            "Install with: apt-get install gifsicle jpegoptim pngquant",
+            "The devcontainer has them; elsewhere: apt-get install gifsicle jpegoptim "
+            "pngquant",
             file=sys.stderr,
         )
         return False
