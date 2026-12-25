@@ -23,7 +23,7 @@ from mudd.rendering.chrome import (
 
 # Default layers directory for the mansion world
 _DEFAULT_LAYERS_DIR = (
-    Path(__file__).resolve().parent.parent.parent / "data" / "worlds" / "mansion_map"
+    Path(__file__).parent.parent.parent / "data" / "worlds" / "mansion_map"
 )
 
 

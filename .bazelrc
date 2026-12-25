@@ -1,0 +1,33 @@
+common --enable_bzlmod
+# No usage reports from rules_py's telemetry module.
+common --repo_env=DO_NOT_TRACK=1
+# No bazel-* links in the checkout: `uv run ruff check .` and friends would follow them.
+common --symlink_prefix=/
+# Show test output on failure.
+test --test_output=errors
+# Never let host env leak into actions.
+build --incompatible_strict_action_env
+# Build tools run on this machine: don't carry a target platform's flags (e.g.
+# libc=glibc for a linux/arm64 image) into the exec configuration on a Mac.
+common --incompatible_exclude_starlark_flags_from_exec_config
+# The Python version: picks the interpreter and the wheels (MODULE.bazel).
+common --@aspect_rules_py//py:python_version=3.15
+# The one flag build tools do need: wheels are compiled to .pyc by a build tool,
+# and Python only reads .pyc files of its own version.
+common --experimental_propagate_custom_flag=@aspect_rules_py//py/private/interpreter:python_version
+# Leave the Python interpreter's optional parts out of images and test runfiles.
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=headers
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=docs
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=tkinter
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=idle
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=ensurepip
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=config
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=pydoc
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=lib2to3
+common --@aspect_rules_py//py/private/interpreter:exclude_feature=turtle
+
+# --config=release: put the commit in the image (tools/bazel/image.bzl). CI uses it.
+common:release --stamp
+common:release --workspace_status_command=tools/ci/workspace-status.sh
+
+try-import %workspace%/user.bazelrc

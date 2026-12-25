@@ -7,7 +7,6 @@ drive.
 
 from __future__ import annotations
 
-import os
 import socket
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +27,7 @@ from mudd.health import (
     probe_guild,
     probe_world,
 )
+from tests.database import dsn
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -90,17 +90,14 @@ async def empty_db():
     Covers the case that motivated probing room count instead of trusting
     the sync flag: sync reports success having loaded nothing.
     """
-    db_host = os.environ.get("DB_HOST", "db")
-    admin_dsn = f"postgresql://mudd:mudd@{db_host}:5432/mudd"
+    admin_dsn = dsn()
     db_name = f"mudd_health_{uuid4().hex[:8]}"
 
     admin_conn = await asyncpg.connect(admin_dsn)
     await admin_conn.execute(f"CREATE DATABASE {db_name}")
     await admin_conn.close()
 
-    pool = await asyncpg.create_pool(
-        f"postgresql://mudd:mudd@{db_host}:5432/{db_name}", min_size=1, max_size=2
-    )
+    pool = await asyncpg.create_pool(dsn(db_name), min_size=1, max_size=2)
     await run_migrations(pool)
 
     yield pool
@@ -181,10 +178,7 @@ async def test_live_pool_is_healthy(test_db):
 
 
 async def test_closed_pool_is_unhealthy():
-    db_host = os.environ.get("DB_HOST", "db")
-    pool = await asyncpg.create_pool(
-        f"postgresql://mudd:mudd@{db_host}:5432/mudd", min_size=1, max_size=2
-    )
+    pool = await asyncpg.create_pool(dsn(), min_size=1, max_size=2)
     await pool.close()
 
     check = await probe_database(pool)
@@ -226,10 +220,7 @@ async def test_world_with_rooms_loaded_is_healthy(test_db):
 async def test_world_probe_survives_a_dead_database():
     # A probe must degrade to a failing check, never raise — an exception
     # here would take down the endpoint that reports the outage.
-    db_host = os.environ.get("DB_HOST", "db")
-    pool = await asyncpg.create_pool(
-        f"postgresql://mudd:mudd@{db_host}:5432/mudd", min_size=1, max_size=2
-    )
+    pool = await asyncpg.create_pool(dsn(), min_size=1, max_size=2)
     await pool.close()
     state = HealthState()
     state.mark_sync_succeeded()

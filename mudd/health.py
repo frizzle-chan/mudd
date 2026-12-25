@@ -12,8 +12,7 @@ bot to actually serve players:
 - ``world``: the initial world sync finished and rooms exist in the database
 
 Returns 200 when every check passes, 503 otherwise, with a JSON body naming
-the failing check. Wired to the container ``HEALTHCHECK`` and polled by the
-boot smoke test in ``.github/workflows/docker.yaml``.
+the failing check. Polled by the boot smoke test in ``.github/workflows/ci.yaml``.
 """
 
 from __future__ import annotations

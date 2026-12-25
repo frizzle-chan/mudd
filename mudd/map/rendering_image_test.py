@@ -14,9 +14,7 @@ from pytest_regressions.image_regression import ImageRegressionFixture
 from mudd.map.rendering import generate_map_image
 
 # The real mansion_map layers checked into the repo
-_LAYERS_DIR = (
-    Path(__file__).resolve().parent.parent.parent / "data" / "worlds" / "mansion_map"
-)
+_LAYERS_DIR = Path(__file__).parent.parent.parent / "data" / "worlds" / "mansion_map"
 
 _ROOM_IDS = [
     "foyer",

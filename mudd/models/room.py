@@ -25,7 +25,7 @@ class _DefaultVisibleEntities:
     """Mixin: get_visible_entities defaults to get_entities."""
 
     async def get_visible_entities(self) -> list[EntityInstance]:
-        return await self.get_entities()  # ty: ignore[unresolved-attribute]
+        return await self.get_entities()  # ty: ignore[missing-attribute]
 
 
 @dataclass(frozen=True)

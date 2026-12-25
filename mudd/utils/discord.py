@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timedelta
+from typing import cast
 
 import discord
 
@@ -60,6 +61,17 @@ async def fetch_forum(
         "Expected forum for ID %d but got %s", forum_id, type(fetched).__name__
     )
     return None
+
+
+def member_overwrites(
+    channel: discord.abc.GuildChannel, member: discord.Member
+) -> discord.PermissionOverwrite:
+    """Return the overwrites a channel sets for this member (local cache, no API call).
+
+    discord.py types the target as the ``abc.User`` protocol, whose ``bot`` is
+    writable; ``Member.bot`` is read-only, so type checkers need the cast.
+    """
+    return channel.overwrites_for(cast(discord.abc.User, member))
 
 
 def is_older_than(snowflake_id: int, now: datetime, delta: timedelta) -> bool:

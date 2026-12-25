@@ -724,8 +724,13 @@ async def test_spawning_pool_respawn(test_db, clean_user_state):
     now = datetime.now(UTC)
     assert not smashable_pool.can_spawn(now)
 
-    # After the respawn interval elapses, spawning should be allowed
-    future = now + timedelta(minutes=smashable_pool.respawn_interval_minutes)
+    # After the respawn interval elapses, spawning should be allowed. Counted from
+    # the database's own time stamp, because its clock can differ from this one's
+    # (podman's VM on a Mac).
+    assert smashable_pool.last_spawn_at is not None
+    future = smashable_pool.last_spawn_at + timedelta(
+        minutes=smashable_pool.respawn_interval_minutes
+    )
     assert smashable_pool.can_spawn(future)
 
 

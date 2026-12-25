@@ -3,16 +3,17 @@ services:
   app:
     build:
       context: ..
-      dockerfile: Dockerfile
-      target: devcontainer
+      dockerfile: .devcontainer/Dockerfile
     command: sleep infinity
+    init: true # reaps processes left behind, such as Bazel's servers
     volumes:
       - ..:/app:cached
     environment:
       - DATABASE_URL=postgresql://mudd:mudd@db:5432/mudd
+      - DB_HOST=db # for the tests
 
   db:
-    image: docker.io/library/postgres:18.1
+    image: docker.io/library/postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
     restart: unless-stopped
     volumes:
       - postgres-data:/var/lib/postgresql

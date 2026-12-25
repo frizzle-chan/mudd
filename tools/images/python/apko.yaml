@@ -1,0 +1,39 @@
+# Base of the production image: Chainguard's Wolfi packages, no Python of its
+# own (the interpreter comes from Bazel). bash and busybox (env) run the venv
+# launcher; glibc-locale-en is en_US.UTF-8, which the app runs in; libstdc++ and
+# zlib are what wheels take from the system (rapidfuzz, Pillow); tzdata makes
+# TZ=<zone> work.
+# After editing, or to take updates: tools/ci/refresh-wolfi-locks.sh
+contents:
+  repositories:
+    - https://packages.wolfi.dev/os
+  keyring:
+    - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+  packages:
+    - bash
+    - busybox
+    - ca-certificates-bundle
+    - glibc
+    - glibc-locale-en
+    - libstdc++
+    - tzdata
+    - wolfi-baselayout
+    - zlib
+
+accounts:
+  groups:
+    - groupname: mudd
+      gid: 1000
+  users:
+    - username: mudd
+      uid: 1000
+      gid: 1000
+      homedir: /home/mudd
+      shell: /bin/bash
+
+environment:
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+
+archs:
+  - arm64
+  - amd64

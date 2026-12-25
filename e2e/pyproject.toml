@@ -1,0 +1,26 @@
+# The end-to-end harness has its own dependencies and lock file, so that the
+# bot's never change because of it. e2e/run and e2e/verify-live use it.
+[project]
+name = "mudd-e2e"
+version = "0"
+description = "Black-box end-to-end tests of the mudd image and deployment"
+requires-python = ">=3.15"
+dependencies = ["aiohttp>=3.14.5", "pillow>=13.0.0", "pytest>=9.2.0"]
+
+[tool.uv]
+# As in ../pyproject.toml.
+exclude-newer = "24 hours"
+required-version = ">=0.13.5"
+package = false
+
+[tool.pytest.ini_options]
+# This section also stops pytest from using the bot's own configuration.
+testpaths = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+extend = "../pyproject.toml"
+
+[tool.ruff.lint.per-file-ignores]
+# Vendored unchanged, so that they can be compared and replaced; see README.md.
+"{container,fake_discord,gate}.py" = ["BLE001", "PLW1510", "PYI034"]

@@ -40,6 +40,10 @@ pytest mudd/racing/rendering_image_test.py --regen-all  # regenerate baselines
 
 ## Running Tests
 
+`just test` runs these as CI does, with Bazel and its own PostgreSQL: `//:unit_test`
+(everything in `mudd/`) and `//:integration_test` (everything in `tests/`). Both
+fail if a test is skipped. `DB_HOST` and `DB_PORT` name another server.
+
 ```bash
 pytest                           # Run all tests (integration + colocated unit tests)
 pytest tests/integration/        # Run only integration tests

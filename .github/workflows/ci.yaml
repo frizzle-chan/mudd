@@ -1,85 +1,382 @@
+# One workflow, so that an image is only published after everything else passed.
 name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-on:
-  push:
-    branches: [master]
-  pull_request:
-  workflow_dispatch:
+defaults:
+  run:
+    shell: bash # with pipefail, unlike the default
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Without a name the checks would be "verify (ubuntu-latest)" and so on, which
+    # branch rules that require "verify" don't match.
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: verify
+            runner: ubuntu-latest
+          - name: verify-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     services:
       postgres:
-        image: docker.io/library/postgres:18.1
-        env:
+        image: &postgres docker.io/library/postgres:18.1@sha256:1090bc3a8ccfb0b55f78a494d76f8d603434f7e4553543d6e807bc7bd6bbd17f
+        env: &postgres-env
           POSTGRES_USER: mudd
           POSTGRES_PASSWORD: mudd
           POSTGRES_DB: mudd
         ports:
           - 5432:5432
-        options: >-
+        options: &postgres-options >-
           --health-cmd "pg_isready -U mudd -d mudd"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install recutils
-        run: sudo apt-get update && sudo apt-get install -y recutils
+      - name: Install bazel, uv and just (aqua.yaml)
+        uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.7
 
-      - name: Install UnifontEX
-        uses: ./.github/actions/install-unifont
+      - name: Cache Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          disk-cache: ${{ matrix.name }}
+          cache-save: ${{ github.event_name != 'pull_request' }}
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: uv.lock matches pyproject.toml
+        run: uv lock --check
 
-      - name: Set up Python
-        run: uv python install
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Run lint
-        run: uv run ruff check .
-
-      - name: Run format check
-        run: uv run ruff format --check .
-
-      - name: Run type check
-        run: uv run ty check
-
-      - name: Run dead code check
-        run: uv run vulture
-
-      - name: Validate entity definitions
-        run: |
-          for file in data/worlds/*.rec; do
-            recfix --check "$file"
-            uv run scripts/validate_world.py "$file"
-          done
-
-      - name: Validate horse definitions
-        run: |
-          cat data/horses/*.rec | recfix --check
-          uv run scripts/validate_horses.py
-
-      - name: Validate verb word lists
-        run: uv run scripts/validate_verbs.py
-
-      - name: Run tests
+      # The unit and integration tests (which fail without the database), ruff, ty,
+      # vulture, squawk, and the checks of data/.
+      - name: Build and test
         env:
           DB_HOST: localhost
-        run: uv run pytest
+        run: bazel test --lockfile_mode=error //...
+
+      - name: Lint the end-to-end tests, and test their log reader
+        if: matrix.name == 'verify'
+        run: just e2e-check
+
+      - name: Collect the coverage reports
+        if: matrix.name == 'verify'
+        run: |
+          for suite in unit integration; do
+            cp "$(find -L "$(bazel info output_path)" -path "*/testlogs/${suite}_test/test.outputs/coverage.xml" | head -n 1)" \
+              "coverage-$suite.xml"
+          done
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v5
+        if: matrix.name == 'verify'
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage-unit.xml,coverage-integration.xml
+          disable_search: true
 
-      - name: Run squawk check
-        run: uv run squawk migrations/*.sql
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bazel (aqua.yaml)
+        uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.7
+
+      - name: Cache Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          disk-cache: build
+          cache-save: ${{ github.event_name != 'pull_request' }}
+
+      # What gets stamped into the image, and what the other jobs expect of it. On
+      # a pull request both are the merge commit.
+      - name: The checkout is this run's commit
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      # Both images come from this amd64 machine, as in "publish", which refuses
+      # to push anything with another digest than this. Built elsewhere they work
+      # the same but aren't the same bytes: compiled Python files name Bazel's
+      # output directory, which names the machine's CPU.
+      - name: Build the image for arm64 and amd64
+        run: |
+          for arch in arm64 amd64; do
+            mkdir -p "/tmp/$arch"
+            tools/ci/export-image.sh "$arch" mudd:ci "/tmp/$arch/image.tar" \
+              --config=release --lockfile_mode=error | tee /tmp/digest
+          done
+
+      - name: Upload the arm64 image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-arm64
+          path: /tmp/arm64/image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload the amd64 image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-amd64
+          path: /tmp/amd64/image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload the digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-digest
+          path: /tmp/digest
+          if-no-files-found: error
+          retention-days: 1
+
+  # Plays the game on the image, against a fake Discord (e2e/README.md), and
+  # upgrades a played-on database from the image that is deployed now. Needs no
+  # secrets, so it also runs for forks.
+  e2e:
+    name: e2e (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64 # what production runs on
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv (aqua.yaml)
+        uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.7
+
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: /tmp
+
+      - name: Load the image (mudd:ci)
+        run: docker load -i /tmp/image.tar
+
+      - name: Check the image's parts
+        run: tools/ci/smoke-image.sh mudd:ci
+
+      # :master is what was published, and so deployed, last.
+      - name: Play on it
+        env:
+          E2E_ARTIFACTS: ${{ runner.temp }}/e2e
+        run: |
+          e2e/run mudd:ci \
+            --baseline ghcr.io/frizzle-chan/mudd:master \
+            --expect-commit "$GITHUB_SHA"
+
+      - name: Keep the containers' logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-logs-${{ matrix.arch }}
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore
+
+  # Boots the production image for real — against a real Postgres and a real
+  # Discord gateway — and waits for GET /healthz to report every subsystem
+  # green. Catches what e2e's fake Discord cannot: an image that the real one
+  # rejects.
+  smoke:
+    name: Smoke test (boot the built image)
+    needs: build
+    runs-on: ubuntu-latest
+
+    # A single test bot and guild are shared by every run in the repository,
+    # so boots must be serialized — two at once would race each other
+    # creating the same channels. The group is a fixed string (no ref or
+    # workflow expression) so it spans every branch and PR.
+    #
+    # queue: max lets up to 100 runs wait their turn in FIFO order. Without
+    # it the default `queue: single` keeps only one run pending and cancels
+    # the rest, so a burst of pushes would silently skip the boot test on
+    # everything but the newest commit. cancel-in-progress stays false — and
+    # must, since `queue: max` with `cancel-in-progress: true` is a workflow
+    # validation error — which also means a boot mid-sync is never killed
+    # partway through mutating the test guild.
+    concurrency:
+      group: docker-smoke-test
+      queue: max
+      cancel-in-progress: false
+
+    services:
+      postgres:
+        image: *postgres
+        env: *postgres-env
+        ports:
+          - 5432:5432
+        options: *postgres-options
+
+    steps:
+      # Secrets are unavailable to fork PRs, so skip rather than fail there.
+      # Any other run publishes the image if this job passes.
+      - name: Check smoke credentials
+        id: creds
+        env:
+          SMOKE_DISCORD_TOKEN: ${{ secrets.SMOKE_DISCORD_TOKEN }}
+          SMOKE_GUILD_ID: ${{ secrets.SMOKE_GUILD_ID }}
+        run: |
+          if [[ -n "$SMOKE_DISCORD_TOKEN" && -n "$SMOKE_GUILD_ID" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            echo "::error::SMOKE_DISCORD_TOKEN/SMOKE_GUILD_ID not set — not publishing an image that was not booted."
+            exit 1
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SMOKE_DISCORD_TOKEN/SMOKE_GUILD_ID not set — boot smoke test skipped."
+          fi
+
+      - name: Download the image
+        if: steps.creds.outputs.available == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-amd64
+          path: /tmp
+
+      - name: Load the image (mudd:ci)
+        if: steps.creds.outputs.available == 'true'
+        run: docker load -i /tmp/image.tar
+
+      # --network host lets the container reach the Postgres service on the
+      # runner's published 5432 and publishes /healthz on the runner's 8080.
+      - name: Boot the bot
+        if: steps.creds.outputs.available == 'true'
+        env:
+          SMOKE_DISCORD_TOKEN: ${{ secrets.SMOKE_DISCORD_TOKEN }}
+          SMOKE_GUILD_ID: ${{ secrets.SMOKE_GUILD_ID }}
+        run: |
+          docker run -d --name mudd-smoke --network host \
+            -e DISCORD_TOKEN="$SMOKE_DISCORD_TOKEN" \
+            -e GUILD_ID="$SMOKE_GUILD_ID" \
+            -e DATABASE_URL="postgresql://mudd:mudd@localhost:5432/mudd" \
+            -e LOG_LEVEL=INFO \
+            mudd:ci
+
+      - name: Wait for /healthz to report healthy
+        if: steps.creds.outputs.available == 'true'
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 10 http://localhost:8080/healthz -o healthz.json; then
+              echo "Healthy after ${attempt} attempt(s):"
+              jq . healthz.json
+              exit 0
+            fi
+            if [[ -z "$(docker ps -q --filter name=mudd-smoke --filter status=running)" ]]; then
+              echo "::error::Container exited before becoming healthy"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::Timed out after 5 minutes waiting for /healthz"
+          echo "Last response (if any):"
+          curl -sS --max-time 10 http://localhost:8080/healthz | jq . || true
+          exit 1
+
+      - name: Container logs
+        if: always() && steps.creds.outputs.available == 'true'
+        run: docker logs mudd-smoke 2>&1 || true
+
+      # Exercises the shutdown path: health server teardown and pool close.
+      - name: Stop the bot
+        if: always() && steps.creds.outputs.available == 'true'
+        run: docker rm -f mudd-smoke || true
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: [verify, build, e2e, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bazel (aqua.yaml)
+        uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.7
+
+      - name: Cache Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          disk-cache: build
+          cache-save: false
+
+      - name: Download the digest of the tested image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-digest
+          path: /tmp/tested
+
+      - name: Build the image, the same as was tested
+        run: |
+          tools/ci/export-image.sh amd64 unused /dev/null --config=release --lockfile_mode=error > /tmp/digest
+          diff /tmp/tested/digest /tmp/digest
+
+      - name: Choose the tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+            # Immutable, sortable tag (<UTC commit time>-<short sha>) for the
+            # deployment's image automation; only for the default branch.
+            type=raw,value={{commit_date 'YYYYMMDDHHmmss'}}-{{sha}},enable={{is_default_branch}}
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r image; do args+=(--tag "${image##*:}"); done <<< "$TAGS"
+          bazel run --config=release --lockfile_mode=error //:image.push -- "${args[@]}"

@@ -18,17 +18,25 @@ This service is running in production with active users. When planning changes:
 ## Commands
 
 ```bash
-# Install dependencies
-uv sync --locked
+# Install the pinned uv, bazel and just (not needed in the devcontainer, which brings them)
+aqua install
 
-# Run all checks (see justfile for full list)
-just
+# All tests and linters (starts PostgreSQL in podman/docker unless DB_HOST is set)
+just test      # bazel test //...
+bazel test //:unit_test --test_filter=<pytest -k expression>
+
+# Quick local use, without Bazel
+uv sync --locked
+just           # linters and data checks (see justfile for full list)
 
 # Individual checks
 just lint      # ruff check
-just format    # ruff format --check (use `ruff format .` to auto-fix)
+just format    # ruff format
 just types     # ty check
-just test      # pytest (use `just testq` for quick/quiet mode)
+just testq     # pytest, quick/quiet mode
+just image     # load the production image as mudd:dev
+just e2e       # play the game on that image, against a fake Discord (5 min)
+just e2e-check # lint e2e/, which is outside Bazel
 
 # Run the bot (requires .env with DISCORD_TOKEN)
 ./dev
@@ -123,20 +131,28 @@ The codebase uses an MVC + events architecture:
 - The bot cannot edit the server owner's nickname. Check `member.id == guild.owner_id` before calling `member.edit(nick=...)` to avoid error spam.
 - Discord channel names only allow `[a-z0-9-_]` and silently strip everything else. Use `normalize_channel_name()` from `mudd/utils/discord.py` when computing channel/forum names from usernames to avoid rename loops during sync.
 - `guild.get_thread()` is a **local cache-only** lookup — forum threads not recently interacted with are often absent. Use the `_fetch_thread()` helper in `mudd/observers/inventory.py` (cache first, then `guild.fetch_channel()` API fallback) or the equivalent pattern in `mudd/cogs/racing.py`.
-- `channel.set_permissions()` always issues a PUT even if the overwrite already matches. Check `channel.overwrites_for(member)` (local cache, no API call) before calling `set_permissions()` in sync loops to avoid 429 rate limits.
+- `channel.set_permissions()` always issues a PUT even if the overwrite already matches. Check `member_overwrites(channel, member)` from `mudd/utils/discord.py` (local cache, no API call) before calling `set_permissions()` in sync loops to avoid 429 rate limits.
 
-**Docker**: The `.dockerignore` uses an allowlist pattern (starts with `*`, then `!` to include specific paths). **When adding new top-level directories needed at runtime, you must add them to `.dockerignore`.**
+**Bazel** (`BUILD.bazel`): Bazel builds the production image (`//:image`, on [Wolfi](https://wolfi.dev) packages) and runs every check as a test. The image and the tests hold only the files that `BUILD.bazel` lists. **When adding files needed at runtime outside `mudd/`, `migrations/` and the existing `data/` globs, add them to `data` of `//:mudd`; when importing a new package, add it to `deps`.** Find files with `Path(__file__).parent`, never `.resolve()`, which leaves Bazel's file tree. There is no Dockerfile but the devcontainer's.
 
-**Health endpoint** (`mudd/health.py`): The bot serves `GET /healthz` on `HEALTH_PORT` (default 8080). It returns 200 only when all four probes pass — `discord` (gateway connected and heartbeating), `guild` (whitelisted guild in cache), `database` (pool answers a query), and `world` (initial sync finished *and* rooms exist in the database) — otherwise 503 with a JSON body naming the failing probe. It backs the container `HEALTHCHECK` and the CI boot smoke test.
+**Health endpoint** (`mudd/health.py`): The bot serves `GET /healthz` on `HEALTH_PORT` (default 8080). It returns 200 only when all four probes pass — `discord` (gateway connected and heartbeating), `guild` (whitelisted guild in cache), `database` (pool answers a query), and `world` (initial sync finished *and* rooms exist in the database) — otherwise 503 with a JSON body naming the failing probe. It backs the CI boot smoke test.
 
 - Probes must never raise; they return a failing `HealthCheck` instead. An exception here would take down the endpoint that is supposed to diagnose the problem.
 - Prefer probing real state over trusting a flag. `world` re-queries `Room.count()` rather than only checking `first_sync_completed`, because sync can report success having loaded nothing.
 - `HealthState` lives on `MuddBot` and is updated by the Sync cog. It holds only what cannot be probed from outside; everything else is checked live per request.
 
-**Boot smoke test** (`smoke` job in `.github/workflows/docker.yaml`): Builds the `production` target, boots it against a real Postgres and the real Discord gateway, and polls `/healthz` until every probe is green. This catches what unit tests cannot — a bad dependency bump, a runtime file excluded by `.dockerignore`, a migration that fails on boot, or a sync that dies before the world loads.
+**Boot smoke test** (`smoke` job in `.github/workflows/ci.yaml`): Boots the image against a real Postgres and the real Discord gateway, and polls `/healthz` until every probe is green. This catches what the fake Discord of the end-to-end tests cannot: the real one rejecting something. The image is published only if it passes.
 
-- Requires the `SMOKE_DISCORD_TOKEN` and `SMOKE_GUILD_ID` repository secrets. **These must be a throwaway bot and an empty guild** — booting runs the full Sync cog, which creates channels, roles, and scheduled events, and syncs slash commands. The job skips itself with a warning when the secrets are absent (fork PRs).
+- Requires the `SMOKE_DISCORD_TOKEN` and `SMOKE_GUILD_ID` repository secrets. **These must be a throwaway bot and an empty guild** — booting runs the full Sync cog, which creates channels, roles, and scheduled events, and syncs slash commands. Without the secrets the job skips itself with a warning on pull requests (forks) and fails on any other event, so that nothing is published.
 - The job is serialized via a `concurrency` group; concurrent boots would race each other creating the same channels.
+
+**End-to-end tests** (`e2e/`, see `e2e/README.md`): A uv project of its own that treats the image as a black box.
+
+- Before a deploy: `e2e/run IMAGE` plays the game on it against a fake Discord and upgrades a played-on database from the published image. The `e2e` job in CI does that on arm64 and amd64 for every image, and `publish` pushes only the image with the digest that passed.
+- After a deploy: `e2e/verify-live --expect-sha SHA --wait 60` waits for the rollout and checks it, read-only.
+- A new command, or a change to a reply that a scenario quotes, needs a change in `e2e/test_*.py` too.
+- Known failure: `test_sigterm_is_a_clean_shutdown` is an xfail, because the bot ignores SIGTERM.
+- Not covered: Discord's own limits and changes, commands on the live bot, voice, fishing, combat, level-ups.
 
 ## Dependencies
 
@@ -149,10 +165,20 @@ The codebase uses an MVC + events architecture:
 **Development:**
 - `ruff` - Linting and formatting
 - `ty` - Type checking (Astral)
-- `uv` - Package management
+- `bazel` - Builds, tests and publishes (pinned in `.bazelversion`)
+- `uv` - Package management (pinned with [aqua](https://aquaproj.github.io/) in `aqua.yaml`)
 - `lefthook` - Git hooks
 - `pytest` / `pytest-asyncio` - Testing
 - `squawk-cli` - PostgreSQL migration linting
+
+**Updating**: `uv lock --upgrade`, then raise the lower bounds in `pyproject.toml`.
+- `[tool.uv] exclude-newer` ignores releases less than 24 hours old. Scripts with inline metadata (`# /// script`) don't read `pyproject.toml`, so any with third-party dependencies set `exclude-newer` themselves; so must `uvx` and `uv run --with` (`UV_EXCLUDE_NEWER="24 hours"`).
+- Don't pass `--exclude-newer` to project commands: it rewrites `uv.lock` with a fixed date, and `uv sync --locked` then fails.
+- The uv version is pinned in `aqua.yaml` (then run `aqua update-checksum`), `.claude/hooks/session-start.sh` and `required-version`. Keep them in sync.
+- The Python version is pinned in `.python-version`, `MODULE.bazel` and `requires-python`.
+- PostgreSQL's image is pinned in the workflows, `tools/dev/with-postgres.sh`, `e2e/run` and `.devcontainer/docker-compose.yml`.
+- `e2e/` has its own `pyproject.toml` and `uv.lock`: `uv lock --upgrade --project e2e`.
+- The rest (Wolfi packages, recutils, Bazel): see README.md.
 
 ## Code Style
 
@@ -168,7 +194,7 @@ The codebase uses an MVC + events architecture:
 
 **Return values**: Prefer dataclasses over tuples when returning more than 2 values. Tuples are acceptable for simple pairs (e.g., `(value, error)`) but become unwieldy with 3+ elements. Named fields improve readability and make refactoring safer.
 
-**Modern Python syntax** (requires Python >=3.13):
+**Modern Python syntax** (requires Python >=3.15):
 - Use PEP 695 type parameters (`def f[T]()`) instead of `TypeVar`
 - Use `type` alias statements (`type Foo = Bar | Baz`) instead of bare assignments for type aliases
 - Use `StrEnum` instead of `(str, Enum)` for string-backed enums
@@ -192,7 +218,7 @@ PR reviews are written to `review.md` (gitignored). When working with reviews:
 
 See `tests/CLAUDE.md` for detailed testing guidelines.
 
-**Quick reference**:
+**Quick reference** (`just test` runs all of it with Bazel, as CI does):
 ```bash
 pytest                           # Run all tests (integration + colocated unit tests)
 pytest tests/integration/        # Run only integration tests

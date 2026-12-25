@@ -1,0 +1,13 @@
+--- a/py/private/pth.bzl
++++ b/py/private/pth.bzl
+@@ -69,7 +69,9 @@
+ 
+     import_paths.append(workspace_name)
+ 
+-    if label and label.workspace_name:
++    # A uv project's repository holds no Python, so it is never in the runfiles,
++    # and Python 3.15 complains at every start about a .pth line that isn't there.
++    if label and label.workspace_name and "+uv+project__" not in label.workspace_name:
+         import_paths.append(label.workspace_name)
+ 
+     return depset(

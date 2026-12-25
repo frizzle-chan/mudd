@@ -124,7 +124,7 @@ class MapReconciler:
                 image_msg = await thread.fetch_message(image_msg_id)
                 await image_msg.edit(attachments=[image_file])
                 return
-            except (discord.NotFound, discord.HTTPException):
+            except discord.NotFound, discord.HTTPException:
                 logger.debug(
                     f"Could not edit map image message {image_msg_id}, "
                     f"will send new one"

@@ -1,0 +1,63 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tar.bzl//tar:tar.bzl", "tar")
+
+# GNU recutils, built from source (MODULE.bazel). To use a tool from here:
+#   bazel run //third_party/recutils:recsel -- -t Room $PWD/data/worlds/mansion.rec
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "config.h",
+    "malloc/dynarray-skeleton.gl.h",
+    "malloc/dynarray.gl.h",
+    "recutils.BUILD.bazel",
+])
+
+TOOLS = [
+    "csv2rec",
+    "rec2csv",
+    "recdel",
+    "recfix",
+    "recfmt",
+    "recinf",
+    "recins",
+    "recsel",
+    "recset",
+]
+
+[
+    cc_binary(
+        name = tool,
+        srcs = ["@recutils//:utils/%s.c" % tool],
+        copts = ["-w"],
+        deps = ["@recutils"],
+    )
+    for tool in TOOLS
+]
+
+# Upstream's own tests of the tools.
+sh_test(
+    name = "upstream_test",
+    size = "small",
+    srcs = ["upstream_test.sh"],
+    args = ["$(rootpaths @recutils//:testsuite)"],
+    data = [":" + tool for tool in TOOLS] + ["@recutils//:testsuite"],
+)
+
+# For the image: the tools the bot and its scripts run.
+IMAGE_TOOLS = [
+    "rec2csv",
+    "recfix",
+    "recsel",
+]
+
+tar(
+    name = "layer",
+    srcs = IMAGE_TOOLS,
+    compress = "gzip",
+    mtree = [
+        "./usr/bin/%s type=file uid=0 gid=0 mode=0755 time=1672560000 content=$(execpath :%s)" % (tool, tool)
+        for tool in IMAGE_TOOLS
+    ],
+    tags = ["manual"],  # built for Linux through //:image
+)

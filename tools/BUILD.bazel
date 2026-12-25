@@ -1,0 +1,8 @@
+filegroup(
+    name = "python_files",
+    srcs = glob(["ci/*.py"]) + [
+        "//tools/bazel:run_module.py",
+        "//tools/bazel:run_pytest.py",
+    ],
+    visibility = ["//visibility:public"],
+)

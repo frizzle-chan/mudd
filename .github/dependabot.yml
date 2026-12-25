@@ -3,13 +3,14 @@
 version: 2
 updates:
   - package-ecosystem: "uv"
-    directory: "/"
+    directories: ["/", "/e2e"]
     schedule:
       interval: "weekly"
     cooldown:
       default-days: 7
+  # The devcontainer's base; the production image's: workflows/wolfi-locks.yaml
   - package-ecosystem: "docker"
-    directory: "/"
+    directory: "/.devcontainer"
     schedule:
       interval: "monthly"
     cooldown:

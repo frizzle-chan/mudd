@@ -1,10 +1,29 @@
 default: lint format types entities horses verbs squawk vulture
 
+# All checks but those of e2e/, with a PostgreSQL container if DB_HOST names no server
 test:
-    uv run pytest
+    tools/dev/with-postgres.sh bazel test //...
 
+# Only pytest, on this machine's recutils and font
 testq:
     uv run pytest -qx --tb=line
+
+# Load the production image into podman/docker as mudd:dev
+image:
+    bazel run //:image.load
+
+# Load it with the commit in it, and play the game on it; see e2e/README.md
+e2e *args:
+    bazel run --config=release //:image.load
+    e2e/run mudd:dev --expect-commit "$(git rev-parse HEAD)" {{args}}
+
+# Lint the end-to-end tests, which aren't in Bazel, and test their log reader
+e2e-check:
+    uv run --locked ruff check e2e
+    uv run --locked ruff format --check e2e
+    uv run --locked ty check e2e
+    uv run --locked vulture e2e/*.py
+    uv run --locked --project e2e pytest e2e
 
 # Run tests and generate HTML coverage report in htmlcov/
 coverage:

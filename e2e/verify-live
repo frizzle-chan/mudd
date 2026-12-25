@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Check the deployed mudd, read-only:
+#
+#   e2e/verify-live [--expect-sha SHA] [--wait MIN]
+#
+# Exits non-zero with the reason if anything is wrong. Needs uv and kubectl with
+# access to the cluster; say how to reach it in verify-live.local.env, which git
+# ignores. See e2e/README.md.
+set -euo pipefail
+if [[ -f "$(dirname "$0")/verify-live.local.env" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$(dirname "$0")/verify-live.local.env"
+  set +a
+fi
+exec uv run --quiet --locked --project "$(dirname "$0")" \
+  python "$(dirname "$0")/verify_live.py" "$@"

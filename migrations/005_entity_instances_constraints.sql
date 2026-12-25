@@ -19,7 +19,7 @@ ON entity_instances(entity_id, room)
 WHERE room IS NOT NULL;
 
 -- Drop existing FK constraint on entity_id (IF EXISTS for safety)
--- squawk-ignore prefer-robust-stmts
+-- squawk-ignore prefer-robust-stmts,ban-drop-constraint,dropping-foreign-key-constraint
 ALTER TABLE entity_instances DROP CONSTRAINT IF EXISTS entity_instances_entity_id_fkey;
 
 -- Re-add FK with ON DELETE CASCADE

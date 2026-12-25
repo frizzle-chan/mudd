@@ -14,6 +14,7 @@ from mudd.events import (
     UserSyncEvent,
 )
 from mudd.models.user import User
+from mudd.utils.discord import member_overwrites
 
 if TYPE_CHECKING:
     from mudd.observers.discord import RoomChannelCache
@@ -107,7 +108,7 @@ class PermissionReconciler:
                 )
 
         # Skip API call if voice permissions already match desired state
-        current = paired_voice.overwrites_for(member)
+        current = member_overwrites(paired_voice, member)
         if overwrite is None:
             if current.is_empty():
                 return
@@ -138,7 +139,7 @@ class PermissionReconciler:
             if room_name == current_room:
                 continue
 
-            overwrites = channel.overwrites_for(member)
+            overwrites = member_overwrites(channel, member)
             if overwrites.view_channel is True:
                 try:
                     await channel.set_permissions(
@@ -270,7 +271,7 @@ class PermissionReconciler:
             channel = guild.get_channel(channel_id)
             if channel:
                 # Skip if permissions already correct (avoids rate limits during sync)
-                overwrites = channel.overwrites_for(member)
+                overwrites = member_overwrites(channel, member)
                 if overwrites.view_channel is not True:
                     try:
                         await channel.set_permissions(
