@@ -1,5 +1,5 @@
 # The devcontainer only: Bazel builds the production image (//:image).
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc AS packages
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:b21adfae7b9dbb0d111b082ad484b38ec007d86b3bdc5b67b2bdeafbeebb82d1 AS packages
 
 # apko.yaml lists the packages; the lock has the exact versions.
 COPY .devcontainer/apko.lock.json /tmp/
